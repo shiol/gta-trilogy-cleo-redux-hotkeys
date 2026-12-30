@@ -14,6 +14,20 @@ const isGta3 = HOST === "gta3" || HOST === "gta3_unreal";
 const isSanAndreas = HOST === "sa" || HOST === "sa_unreal";
 const player = new Player(0);
 
+const guardSaveMenu = HOST === "sa_unreal";
+const SAVE_STABLE_MS = 5000;
+let freeRoamSince = null;
+let lastSaveRequest = null;
+
+function updateSaveGuard() {
+    if (!guardSaveMenu) return;
+    if (ONMISSION || !player.isPlaying() || !player.isControlOn()) {
+        freeRoamSince = null;
+    } else if (freeRoamSince === null) {
+        freeRoamSince = Date.now();
+    }
+}
+
 function restoreHealthAndArmor() {
     if (isGta3) {
         // GTA III has no upgradeable maximum health or armor.
@@ -36,6 +50,17 @@ function saveAnywhere() {
         return;
     }
 
+    if (guardSaveMenu) {
+        const now = Date.now();
+        if (freeRoamSince === null || now - freeRoamSince < SAVE_STABLE_MS ||
+            (lastSaveRequest !== null && now - lastSaveRequest < SAVE_STABLE_MS)) {
+            log("Minimal Hotkeys: save unavailable during transition; retry F5 in a few seconds.");
+            return;
+        }
+        // Reset before invoking the native menu, even if the call fails.
+        lastSaveRequest = now;
+        freeRoamSince = null;
+    }
     Game.ActivateSaveMenu();
 }
 
@@ -51,6 +76,12 @@ const held = hotkeys.map(() => false);
 
 while (true) {
     wait(30);
+
+    try {
+        updateSaveGuard();
+    } catch (error) {
+        freeRoamSince = null;
+    }
 
     for (let i = 0; i < hotkeys.length; i++) {
         const { key, action } = hotkeys[i];
